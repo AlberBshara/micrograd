@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The hole in the slope</title>
+<style>
+  :root {
+    --bg: #101218;
+    --panel: #181b24;
+    --line: #2a3040;
+    --ink: #f4f0e6;
+    --muted: #9aa2b4;
+    --faint: #6d7588;
+    --curve: #f4f0e6;
+    --secant: #7aa2ff;
+    --tangent: #e4b33a;
+    --hole: #ff5d5d;
+    --remain: #e07a5f;
+    --good: #8fce8a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-weight: 400;
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  header, main, footer { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
+  header { padding: 28px 0 8px; }
+  h1 {
+    font-family: Palatino, "Palatino Linotype", Georgia, serif;
+    font-weight: 500;
+    font-size: 34px;
+    letter-spacing: -0.03em;
+    margin: 0 0 8px;
+  }
+  h1 span { color: var(--tangent); }
+  .thesis { max-width: 760px; color: var(--muted); margin: 0; font-size: 16px; }
+  .stage {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 12px 10px;
+    min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 2px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .panel p.cap { margin: 0 0 8px; color: var(--muted); font-size: 13px; min-height: 2.6em; }
+  canvas {
+    width: 100%;
+    height: 340px;
+    display: block;
+    border-radius: 8px;
+    background: #12141c;
+    touch-action: none;
+  }
+  #thought {
+    margin: 12px 0 0;
+    padding: 14px 16px;
+    border-left: 3px solid var(--tangent);
+    background: #1c1a14;
+    color: var(--ink);
+    font-family: Palatino, Georgia, serif;
+    font-size: 18px;
+  }
+  .algebra {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 0.8fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .step {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .step b { display: block; color: var(--faint); font-weight: 500; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+  .step code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; color: var(--ink); }
+  .step.on { border-color: var(--tangent); }
+  .step.bad code { color: var(--hole); }
+  .readout {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .stat b { display: block; color: var(--faint); font-size: 11px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; }
+  .stat span { font-family: Consolas, monospace; font-size: 18px; }
+  .gold { color: var(--tangent); }
+  .blue { color: var(--secant); }
+  .red { color: var(--hole); }
+  .peach { color: var(--remain); }
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    gap: 14px;
+    align-items: end;
+    margin: 14px 0 10px;
+  }
+  label { display: block; color: var(--muted); font-size: 13px; }
+  label strong { color: var(--ink); font-weight: 500; }
+  input[type="range"] { width: 100%; accent-color: var(--tangent); margin-top: 6px; }
+  button {
+    font: inherit;
+    background: var(--tangent);
+    color: #1a1406;
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 14px;
+    cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-left: 8px; }
+  .contract { color: var(--muted); font-size: 14px; min-height: 3.2em; margin: 0 0 22px; }
+  .contract em { color: var(--ink); font-style: normal; }
+  footer { color: var(--faint); font-size: 13px; padding-bottom: 28px; }
+  @media (max-width: 980px) {
+    .stage, .algebra, .readout, .controls { grid-template-columns: 1fr; }
+    h1 { font-size: 28px; }
+    canvas { height: 300px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>The <span>hole</span> in the slope</h1>
+  <p class="thesis">A derivative is not the slope of a single point. A point has no slope. It is the number that fills the hole left behind after every honest two-point slope has been computed, and the step between those points has been sent toward zero without ever arriving.</p>
+</header>
+<main>
+  <section class="stage">
+    <article class="panel">
+      <h2>1 · The chord</h2>
+      <p class="cap">Two real points. Drag either one. The blue line is a slope you can measure. The gold line is the slope you are imagining.</p>
+      <canvas id="curve" aria-label="Curve of x squared with a moving secant and its tangent"></canvas>
+    </article>
+    <article class="panel">
+      <h2>2 · The hole</h2>
+      <p class="cap">Same slopes, drawn against the step h. The blue point is a real quotient. The open circle at h = 0 is a quotient we refuse to compute.</p>
+      <canvas id="hole" aria-label="Difference quotient as a function of h, with a hole at zero"></canvas>
+    </article>
+    <article class="panel">
+      <h2>3 · The microscope</h2>
+      <p class="cap">Zoom until the window is about the size of h. A smooth curve does not stay curved. The leftover bend dies faster than the step.</p>
+      <canvas id="scope" aria-label="Zoomed view where the curve straightens onto its tangent"></canvas>
+    </article>
+  </section>
+
+  <p id="thought" aria-live="polite"></p>
+
+  <section class="algebra" aria-label="Algebra that removes the division by zero">
+    <div class="step" id="s1"><b>Rise, before any division</b><code id="alg1"></code></div>
+    <div class="step" id="s2"><b>Cancel h, only while h ≠ 0</b><code id="alg2"></code></div>
+    <div class="step" id="s3"><b>What survives h → 0</b><code id="alg3"></code></div>
+  </section>
+
+  <section class="readout" aria-label="The three numbers a mathematician tracks">
+    <div class="stat"><b>Step h</b><span class="blue" id="nH"></span></div>
+    <div class="stat"><b>Secant slope</b><span class="blue" id="nM"></span></div>
+    <div class="stat"><b>Lasting part 2a</b><span class="gold" id="nD"></span></div>
+    <div class="stat"><b>Error / step</b><span class="peach" id="nE"></span></div>
+  </section>
+
+  <section class="controls">
+    <label>Point a = <strong id="labA"></strong>
+      <input id="a" type="range" min="-1.5" max="1.5" step="0.01" value="1" />
+    </label>
+    <label>Step h = <strong id="labH"></strong>
+      <input id="h" type="range" min="-1.6" max="1.6" step="0.001" value="1.2" />
+    </label>
+    <label>Tolerance ε = <strong id="labE"></strong>
+      <input id="eps" type="range" min="0.05" max="1.2" step="0.01" value="0.35" />
+    </label>
+    <div>
+      <button id="play" type="button">Let h approach 0</button>
+      <button id="zero" class="ghost" type="button">Set h = 0</button>
+    </div>
+  </section>
+  <p class="contract" id="contract"></p>
+</main>
+<footer>
+  f(x) = x² is the smallest curve that is not already a line, so the leftover bend is exactly h² and you can see it die. The same picture holds for any differentiable function: there is a linear part, and a remainder whose ratio to h goes to 0.
+</footer>
+
+<script>
+const state = { a: 1, h: 1.2, eps: 0.35, raf: 0 };
+
+const $ = (id) => document.getElementById(id);
+const curveC = $("curve");
+const holeC = $("hole");
+const scopeC = $("scope");
+
+const fmt = (n, d = 4) => {
+  if (!Number.isFinite(n)) return "undefined";
+  const p = 10 ** d;
+  const v = Math.round(n * p) / p;
+  if (Object.is(v, -0)) return "0";
+  return String(v);
+};
+
+function mapper(canvas, x0, x1, y0, y1) {
+  const pad = { l: 46, r: 14, t: 16, b: 32 };
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.floor(w * dpr));
+  canvas.height = Math.max(1, Math.floor(h * dpr));
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const iw = w - pad.l - pad.r;
+  const ih = h - pad.t - pad.b;
+  return {
+    ctx, w, h, pad, iw, ih, x0, x1, y0, y1,
+    X: (x) => pad.l + ((x - x0) / (x1 - x0)) * iw,
+    Y: (y) => pad.t + ((y1 - y) / (y1 - y0)) * ih,
+    xOf: (px) => x0 + ((px - pad.l) / iw) * (x1 - x0)
+  };
+}
+
+function clip(m) {
+  m.ctx.save();
+  m.ctx.beginPath();
+  m.ctx.rect(m.pad.l, m.pad.t, m.iw, m.ih);
+  m.ctx.clip();
+}
+
+function axes(m, xStep, yStep, xLabel, yLabel) {
+  const { ctx } = m;
+  ctx.save();
+  ctx.strokeStyle = "#2a3040";
+  ctx.fillStyle = "#8b93a7";
+  ctx.lineWidth = 1;
+  ctx.font = "12px Consolas, monospace";
+  ctx.beginPath();
+  ctx.moveTo(m.X(m.x0), m.Y(0));
+  ctx.lineTo(m.X(m.x1), m.Y(0));
+  ctx.moveTo(m.X(0), m.Y(m.y0));
+  ctx.lineTo(m.X(0), m.Y(m.y1));
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  for (let x = Math.ceil(m.x0 / xStep) * xStep; x <= m.x1 + 1e-9; x += xStep) {
+    if (Math.abs(x) < 1e-9) continue;
+    ctx.fillText(fmt(x, 2), m.X(x), m.Y(0) + 4);
+  }
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let y = Math.ceil(m.y0 / yStep) * yStep; y <= m.y1 + 1e-9; y += yStep) {
+    if (Math.abs(y) < 1e-9) continue;
+    ctx.fillText(fmt(y, 2), m.X(0) - 6, m.Y(y));
+  }
+  ctx.textAlign = "left";
+  ctx.fillText(xLabel, m.w - m.pad.r - 36, m.h - 16);
+  ctx.restore();
+}
+
+function strokeLine(m, xA, yA, slope, color, width, dash) {
+  const { ctx } = m;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash || []);
+  ctx.beginPath();
+  ctx.moveTo(m.X(m.x0), m.Y(yA + slope * (m.x0 - xA)));
+  ctx.lineTo(m.X(m.x1), m.Y(yA + slope * (m.x1 - xA)));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCurvePanel() {
+  const a = state.a;
+  const h = state.h;
+  const m = mapper(curveC, -3.2, 3.2, -0.8, 10.2);
+  const { ctx } = m;
+  axes(m, 1, 2, "x", "y");
+  clip(m);
+  ctx.beginPath();
+  for (let i = 0; i <= 240; i++) {
+    const x = -3.2 + (6.4 * i) / 240;
+    const y = x * x;
+    i ? ctx.lineTo(m.X(x), m.Y(y)) : ctx.moveTo(m.X(x), m.Y(y));
+  }
+  ctx.strokeStyle = "#f4f0e6";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const yA = a * a;
+  const xB = a + h;
+  const yB = xB * xB;
+  const slopeT = 2 * a;
+  strokeLine(m, a, yA, slopeT, "#e4b33a", 1.5, [5, 5]);
+
+  if (h !== 0) {
+    const slopeS = 2 * a + h;
+    strokeLine(m, a, yA, slopeS, "#7aa2ff", 2, []);
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = "#6d7588";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m.X(a), m.Y(yA));
+    ctx.lineTo(m.X(xB), m.Y(yA));
+    ctx.lineTo(m.X(xB), m.Y(yB));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const yTan = yA + slopeT * h;
+    ctx.strokeStyle = "#e07a5f";
+    ctx.beginPath();
+    ctx.moveTo(m.X(xB), m.Y(yTan));
+    ctx.lineTo(m.X(xB), m.Y(yB));
+    ctx.stroke();
+    dot(ctx, m.X(xB), m.Y(yB), 5, "#7aa2ff");
+    ctx.fillStyle = "#e07a5f";
+    ctx.font = "12px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("h²", m.X(xB) + 8, m.Y((yTan + yB) / 2));
+  }
+
+  dot(ctx, m.X(a), m.Y(yA), 5, "#e4b33a");
+  ctx.restore();
+  return m;
+}
+
+function drawHolePanel() {
+  const a = state.a;
+  const h = state.h;
+  const eps = state.eps;
+  const limit = 2 * a;
+  const m = mapper(holeC, -1.8, 1.8, limit - 2.4, limit + 2.4);
+  const { ctx } = m;
+  axes(m, 0.6, 1, "h", "m");
+
+  ctx.fillStyle = "rgba(228,179,58,0.13)";
+  const yTop = m.Y(limit + eps);
+  const yBot = m.Y(limit - eps);
+  ctx.fillRect(m.pad.l, Math.min(yTop, yBot), m.iw, Math.abs(yBot - yTop));
+  ctx.fillStyle = "rgba(122,162,255,0.10)";
+  const xL = m.X(-eps);
+  const xR = m.X(eps);
+  ctx.fillRect(Math.min(xL, xR), m.pad.t, Math.abs(xR - xL), m.ih);
+
+  clip(m);
+  strokeLine(m, 0, limit, 1, "#7aa2ff", 2, []);
+  strokeLine(m, 0, limit, 0, "#e4b33a", 1.25, [4, 4]);
+
+  ctx.beginPath();
+  ctx.arc(m.X(0), m.Y(limit), 6, 0, Math.PI * 2);
+  ctx.fillStyle = "#12141c";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ff5d5d";
+  ctx.stroke();
+
+  if (h !== 0) dot(ctx, m.X(h), m.Y(limit + h), 5, "#7aa2ff");
+  ctx.restore();
+
+  ctx.fillStyle = "#ff5d5d";
+  ctx.font = "12px Consolas, monospace";
+  ctx.textAlign = "left";
+  ctx.fillText("hole", m.X(0) + 10, m.Y(limit) - 10);
+  return m;
+}
+
+function drawScope() {
+  const a = state.a;
+  const h = state.h;
+  const R = Math.max(Math.abs(h) * 1.15, 0.08);
+  const yA = a * a;
+  const m = mapper(scopeC, -R, R, -R * R * 1.3 - 0.02, Math.max(2 * Math.abs(a) * R, R * R) * 1.35 + 0.05);
+  const { ctx } = m;
+  ctx.strokeStyle = "#2a3040";
+  ctx.beginPath();
+  ctx.moveTo(m.X(m.x0), m.Y(0));
+  ctx.lineTo(m.X(m.x1), m.Y(0));
+  ctx.moveTo(m.X(0), m.Y(m.y0));
+  ctx.lineTo(m.X(0), m.Y(m.y1));
+  ctx.stroke();
+
+  clip(m);
+  ctx.beginPath();
+  for (let i = 0; i <= 160; i++) {
+    const t = -R + (2 * R * i) / 160;
+    const lift = 2 * a * t + t * t;
+    i ? ctx.lineTo(m.X(t), m.Y(lift)) : ctx.moveTo(m.X(t), m.Y(lift));
+  }
+  ctx.strokeStyle = "#f4f0e6";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  strokeLine(m, 0, 0, 2 * a, "#e4b33a", 1.5, [5, 4]);
+  if (h !== 0) {
+    dot(ctx, m.X(h), m.Y(2 * a * h + h * h), 4, "#7aa2ff");
+    dot(ctx, m.X(h), m.Y(2 * a * h), 3, "#e4b33a");
+  }
+  dot(ctx, m.X(0), m.Y(0), 4, "#e4b33a");
+  ctx.restore();
+
+  ctx.fillStyle = "#9aa2b4";
+  ctx.font = "12px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("window ±" + fmt(R, 3) + "    gap at the edge = " + fmt(R * R, 4), m.pad.l, 14);
+  ctx.fillStyle = "#6d7588";
+  ctx.fillText("vertical axis is height above the point, not y", m.pad.l, m.h - 12);
+}
+
+function dot(ctx, x, y, r, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function words() {
+  const a = state.a;
+  const h = state.h;
+  const limit = 2 * a;
+  const thought = $("thought");
+  if (h === 0) {
+    thought.textContent = "Stop. The quotient is 0/0. I do not plug that in, and I do not pretend the gold line was measured at one point. I already canceled h while h was still nonzero, and I watched 2a + h approach " + fmt(limit, 4) + ". The derivative is the value I place in the hole. It is not a value the original quotient ever took.";
+  } else if (Math.abs(h) > 0.7) {
+    thought.textContent = "I am looking at two separated points. The blue slope is an average over a wide step, so the curve has room to bend inside it. That bend is the peach segment h². I do not call this the slope at a. I call it a slope near a.";
+  } else if (Math.abs(h) > 0.12) {
+    thought.textContent = "I slide the second point inward. Every position gives a real slope, 2a + h = " + fmt(limit + h, 4) + ". Nothing mystical is happening. A line in h-space is approaching an open circle. The circle stays empty. The number " + fmt(limit, 4) + " is where the line is going, not a point on it that I was allowed to plug in.";
+  } else {
+    thought.textContent = "The eye can no longer separate the chord from the tangent, but they are still different by h = " + fmt(h, 4) + ". Under the microscope the gap between curve and tangent is h², and (gap) / (step) = h, which is disappearing. That is the whole definition: the derivative is the slope that makes the leftover error negligible compared with the step.";
+  }
+
+  const rise = 2 * a * h + h * h;
+  $("alg1").textContent = h === 0
+    ? "(f(a+0) − f(a)) = 0"
+    : "(f(a+h) − f(a)) = 2ah + h² = " + fmt(rise, 4);
+  $("alg2").textContent = h === 0
+    ? "(0 / 0)  — refused"
+    : "(2ah + h²) / h = 2a + h = " + fmt(limit + h, 4);
+  $("alg3").textContent = "2a = " + fmt(limit, 4);
+  $("s1").className = "step";
+  $("s2").className = "step" + (h === 0 ? " bad" : "");
+  $("s3").className = "step" + (Math.abs(h) < 0.12 ? " on" : "");
+
+  $("nH").textContent = fmt(h, 4);
+  $("nM").textContent = h === 0 ? "0/0" : fmt(limit + h, 4);
+  $("nD").textContent = fmt(limit, 4);
+  $("nE").textContent = h === 0 ? "—" : fmt(h, 4);
+  $("labA").textContent = fmt(a, 2);
+  $("labH").textContent = fmt(h, 3);
+  $("labE").textContent = fmt(state.eps, 2);
+
+  const eps = state.eps;
+  const inside = h !== 0 && Math.abs(h) < eps;
+  const box = $("contract");
+  if (h === 0) {
+    box.innerHTML = "The ε–δ contract never asks about h = 0. It says: for this tolerance ε = " + fmt(eps, 2) + ", choose δ = ε. Every other h with 0 &lt; |h| &lt; δ already has its slope within ε of " + fmt(limit, 4) + ". Closeness is a promise about a punctured neighborhood.";
+  } else if (inside) {
+    box.innerHTML = "<em>The contract holds.</em> You demanded the slope within ε = " + fmt(eps, 2) + " of " + fmt(limit, 4) + ". Because |h| = " + fmt(Math.abs(h), 3) + " is smaller than δ = ε, the blue point sits inside both the blue window and the gold band. Here δ = ε only because the error is exactly |h|. For a wilder function, δ would be a smaller, harder answer to the same challenge.";
+  } else {
+    box.innerHTML = "<em>Not yet.</em> |h| = " + fmt(Math.abs(h), 3) + " is outside the δ-window of width ε = " + fmt(eps, 2) + ". The slope is allowed to miss the gold band. Shrink h, or loosen ε, and the promise can be kept. A limit is this promise, not a mood of “getting close.”";
+  }
+}
+
+let maps = {};
+function render() {
+  maps.curve = drawCurvePanel();
+  drawHolePanel();
+  drawScope();
+  words();
+}
+
+function setH(v) {
+  state.h = Math.round(v * 1000) / 1000;
+  if (Math.abs(state.h) < 0.0005) state.h = 0;
+  $("h").value = String(state.h);
+}
+
+$("a").addEventListener("input", (e) => { state.a = parseFloat(e.target.value); render(); });
+$("h").addEventListener("input", (e) => { cancelAnimationFrame(state.raf); setH(parseFloat(e.target.value)); render(); });
+$("eps").addEventListener("input", (e) => { state.eps = parseFloat(e.target.value); render(); });
+
+$("zero").addEventListener("click", () => { cancelAnimationFrame(state.raf); setH(0); render(); });
+
+$("play").addEventListener("click", () => {
+  cancelAnimationFrame(state.raf);
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || state.h === 0) { setH(state.h === 0 ? 1.2 : 0.001 * Math.sign(state.h || 1)); render(); return; }
+  const tick = () => {
+    setH(state.h * 0.86);
+    render();
+    if (Math.abs(state.h) > 0.001) state.raf = requestAnimationFrame(tick);
+  };
+  state.raf = requestAnimationFrame(tick);
+});
+
+let drag = null;
+curveC.addEventListener("pointerdown", (e) => {
+  const rect = curveC.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+  const m = maps.curve;
+  if (!m) return;
+  const ax = m.X(state.a);
+  const ay = m.Y(state.a * state.a);
+  const bx = m.X(state.a + state.h);
+  const by = m.Y((state.a + state.h) ** 2);
+  const near = (x, y) => Math.hypot(px - x, py - y) < 16;
+  if (near(bx, by)) drag = "h";
+  else if (near(ax, ay)) drag = "a";
+  else drag = "h";
+  curveC.setPointerCapture(e.pointerId);
+});
+curveC.addEventListener("pointermove", (e) => {
+  if (!drag || !maps.curve) return;
+  cancelAnimationFrame(state.raf);
+  const rect = curveC.getBoundingClientRect();
+  const x = maps.curve.xOf(e.clientX - rect.left);
+  if (drag === "a") {
+    state.a = Math.max(-1.5, Math.min(1.5, Math.round(x * 100) / 100));
+    $("a").value = String(state.a);
+  } else {
+    setH(Math.max(-1.6, Math.min(1.6, x - state.a)));
+  }
+  render();
+});
+curveC.addEventListener("pointerup", () => { drag = null; });
+
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>

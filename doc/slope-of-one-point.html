@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Slope of one point</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #fff;
+    color: #1a1a1a;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { padding: 8px 12px 16px; }
+  h1 {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 8px 0 4px;
+  }
+  .lead { margin: 0 0 10px; color: #333; font-size: 15px; line-height: 1.45; max-width: 760px; }
+  canvas {
+    width: 100%;
+    height: 420px;
+    display: block;
+    background: #fff;
+    border: 1px solid #e6e6e6;
+    border-radius: 8px;
+    touch-action: none;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 14px;
+    align-items: end;
+    margin-top: 12px;
+  }
+  label { font-size: 14px; color: #333; }
+  label strong { font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; margin-top: 6px; accent-color: #2f6fed; }
+  button {
+    font: inherit;
+    background: #1a1a1a;
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+  button.ghost { background: #fff; color: #1a1a1a; border: 1px solid #ccc; margin-left: 8px; }
+  .math {
+    margin-top: 12px;
+    font-family: Cambria, Georgia, "Times New Roman", serif;
+    font-size: 18px;
+    line-height: 1.55;
+  }
+  .math .muted { color: #666; font-size: 15px; }
+  .status { margin: 8px 0 0; font-size: 15px; line-height: 1.45; }
+  @media (max-width: 720px) {
+    .controls { grid-template-columns: 1fr; }
+    canvas { height: 320px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>From two points to the slope at one point</h1>
+  <p class="lead">The blue line is the slope <em>m</em> through <em>(x, f(x))</em> and <em>(x+h, f(x+h))</em>. Drag the blue point. As the distance <em>h</em> approaches 0, that two-point slope approaches the gold tangent at <em>x</em>. That tangent slope is <em>f'(x)</em>.</p>
+  <canvas id="c" aria-label="Curve with a secant through two points approaching the tangent"></canvas>
+  <div class="controls">
+    <label>Point x = <strong id="labX"></strong>
+      <input id="x" type="range" min="0.6" max="2.2" step="0.01" value="1.2" />
+    </label>
+    <label>Distance h = <strong id="labH"></strong>
+      <input id="h" type="range" min="-1.2" max="2" step="0.01" value="1.5" />
+    </label>
+    <div>
+      <button id="play" type="button">Let h approach 0</button>
+      <button id="zero" class="ghost" type="button">Set h = 0</button>
+    </div>
+  </div>
+  <div class="math" id="math"></div>
+  <p class="status" id="status"></p>
+</div>
+<script>
+const f = (x) => x * x;
+const fp = (x) => 2 * x;
+const state = { x: 1.2, h: 1.5, raf: 0 };
+const canvas = document.getElementById("c");
+const $ = (id) => document.getElementById(id);
+
+function fmt(n, d) {
+  if (!Number.isFinite(n)) return "—";
+  const v = Math.round(n * 10 ** d) / 10 ** d;
+  return Object.is(v, -0) ? "0" : String(v);
+}
+
+function mapOf() {
+  const pad = { l: 48, r: 20, t: 24, b: 42 };
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.floor(w * dpr));
+  canvas.height = Math.max(1, Math.floor(h * dpr));
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const x0 = -0.3, x1 = 4.4, y0 = -1.4, y1 = 16;
+  const iw = w - pad.l - pad.r;
+  const ih = h - pad.t - pad.b;
+  return {
+    ctx, w, h, pad, iw, ih, x0, x1, y0, y1,
+    X: (x) => pad.l + ((x - x0) / (x1 - x0)) * iw,
+    Y: (y) => pad.t + ((y1 - y) / (y1 - y0)) * ih,
+    xData: (px) => x0 + ((px - pad.l) / iw) * (x1 - x0)
+  };
+}
+
+function line(ctx, xA, yA, xB, yB) {
+  ctx.beginPath();
+  ctx.moveTo(xA, yA);
+  ctx.lineTo(xB, yB);
+  ctx.stroke();
+}
+
+function drawThrough(m, x, y, slope, xL, xR) {
+  line(m.ctx, m.X(xL), m.Y(y + slope * (xL - x)), m.X(xR), m.Y(y + slope * (xR - x)));
+}
+
+function dot(ctx, x, y, r, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+let last = null;
+
+function draw() {
+  const m = mapOf();
+  last = m;
+  const { ctx } = m;
+  const x = state.x;
+  const h = state.h;
+  const y = f(x);
+
+  ctx.clearRect(0, 0, m.w, m.h);
+  ctx.strokeStyle = "#cfcfcf";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let t = 0; t <= 4; t++) line(ctx, m.X(t), m.Y(m.y0), m.X(t), m.Y(m.y1));
+  for (let t = 0; t <= 16; t += 2) line(ctx, m.X(m.x0), m.Y(t), m.X(m.x1), m.Y(t));
+  ctx.stroke();
+
+  ctx.strokeStyle = "#111";
+  ctx.lineWidth = 1.4;
+  line(ctx, m.X(m.x0), m.Y(0), m.X(m.x1), m.Y(0));
+  line(ctx, m.X(0), m.Y(m.y0), m.X(0), m.Y(m.y1));
+  ctx.fillStyle = "#111";
+  ctx.font = "13px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("x", m.w - 16, m.Y(0) - 8);
+  ctx.textAlign = "left";
+  ctx.fillText("y", m.X(0) + 6, 16);
+
+  ctx.beginPath();
+  for (let i = 0; i <= 200; i++) {
+    const t = m.x0 + ((m.x1 - m.x0) * i) / 200;
+    const py = m.Y(f(t));
+    i ? ctx.lineTo(m.X(t), py) : ctx.moveTo(m.X(t), py);
+  }
+  ctx.strokeStyle = "#111";
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(m.pad.l, m.pad.t, m.iw, m.ih);
+  ctx.clip();
+
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = "#c8960c";
+  ctx.lineWidth = 2;
+  drawThrough(m, x, y, fp(x), m.x0, m.x1);
+  ctx.setLineDash([]);
+
+  if (h !== 0 && Math.abs(h) > 0.2) {
+    [0.62, 0.38, 0.2].forEach((t) => {
+      const hh = h * t;
+      ctx.strokeStyle = "rgba(47,111,237," + (0.18 + t * 0.2) + ")";
+      ctx.lineWidth = 1.2;
+      const slope = (f(x + hh) - y) / hh;
+      drawThrough(m, x, y, slope, x - 0.25, x + hh + 0.25);
+    });
+  }
+
+  if (h !== 0) {
+    const x2 = x + h;
+    const y2 = f(x2);
+    const slope = (y2 - y) / h;
+    ctx.strokeStyle = "#2f6fed";
+    ctx.lineWidth = 2.4;
+    drawThrough(m, x, y, slope, Math.min(x, x2) - 0.28, Math.max(x, x2) + 0.28);
+
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "#888";
+    ctx.lineWidth = 1;
+    line(ctx, m.X(x), m.Y(y), m.X(x2), m.Y(y));
+    line(ctx, m.X(x2), m.Y(y), m.X(x2), m.Y(y2));
+    line(ctx, m.X(x), m.Y(0), m.X(x), m.Y(y));
+    line(ctx, m.X(x2), m.Y(0), m.X(x2), m.Y(y2));
+    ctx.setLineDash([]);
+    dot(ctx, m.X(x2), m.Y(y2), 6, "#2f6fed");
+  }
+
+  dot(ctx, m.X(x), m.Y(y), 6, "#c8960c");
+  ctx.restore();
+
+  ctx.fillStyle = "#111";
+  ctx.font = "14px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("x", m.X(x), m.Y(0) + 18);
+  if (h !== 0 && Math.abs(h) > 0.28) {
+    ctx.fillText("x+h", m.X(x + h), m.Y(0) + 18);
+    ctx.strokeStyle = "#111";
+    ctx.lineWidth = 1;
+    const yb = m.Y(0) + 26;
+    const a = m.X(Math.min(x, x + h));
+    const b = m.X(Math.max(x, x + h));
+    line(ctx, a, yb, b, yb);
+    line(ctx, a, yb - 4, a, yb + 4);
+    line(ctx, b, yb - 4, b, yb + 4);
+    ctx.fillText("h", (a + b) / 2, yb + 16);
+  }
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#111";
+  const lx = m.X(x) - 78;
+  ctx.fillText("(x, f(x))", Math.max(m.pad.l, lx), m.Y(y) - 12);
+  if (h !== 0) {
+    ctx.fillStyle = "#2f6fed";
+    ctx.fillText("(x+h, f(x+h))", m.X(x + h) + 8, m.Y(f(x + h)) - 10);
+  }
+  ctx.fillStyle = "#c8960c";
+  ctx.fillText("tangent at x", m.pad.l + 8, m.pad.t + 16);
+
+  const limit = fp(x);
+  const slope = h === 0 ? null : (f(x + h) - y) / h;
+  $("labX").textContent = fmt(x, 2);
+  $("labH").textContent = fmt(h, 2);
+  $("math").innerHTML = h === 0
+    ? "m = (y<sub>2</sub> − y<sub>1</sub>) / (x<sub>2</sub> − x<sub>1</sub>) = 0/0<br>f'(x) = lim<sub>h→0</sub> (f(x+h) − f(x)) / h = 2x = <b>" + fmt(limit, 2) + "</b>"
+    : "m = (y<sub>2</sub> − y<sub>1</sub>) / (x<sub>2</sub> − x<sub>1</sub>) = (f(x+h) − f(x)) / h = <b>" + fmt(slope, 3) + "</b>"
+      + "<br><span class='muted'>f'(x) = lim<sub>h→0</sub> of that slope = 2x = " + fmt(limit, 2) + "</span>";
+
+  const status = $("status");
+  if (h === 0) {
+    status.textContent = "The two points are now the same point, so the slope formula is 0/0. We do not plug that in. The derivative is the tangent slope the blue lines were approaching: f'(x) = " + fmt(limit, 2) + ".";
+  } else if (Math.abs(h) > 0.45) {
+    status.textContent = "This m is the slope between two points, (x, f(x)) and (x+h, f(x+h)). It is an average over the gap h. It is not yet the slope at the single point x.";
+  } else {
+    status.textContent = "The gap h is approaching 0, and the blue two-point slope is approaching the gold tangent slope at x. That tangent slope is the rate of change of f at x, which is the derivative f'(x) = " + fmt(limit, 2) + ".";
+  }
+}
+
+function setH(v) {
+  state.h = Math.round(v * 100) / 100;
+  if (Math.abs(state.h) < 0.005) state.h = 0;
+  $("h").value = String(state.h);
+}
+
+$("x").addEventListener("input", (e) => { state.x = parseFloat(e.target.value); draw(); });
+$("h").addEventListener("input", (e) => { cancelAnimationFrame(state.raf); setH(parseFloat(e.target.value)); draw(); });
+$("zero").addEventListener("click", () => { cancelAnimationFrame(state.raf); setH(0); draw(); });
+$("play").addEventListener("click", () => {
+  cancelAnimationFrame(state.raf);
+  if (state.h === 0) { setH(1.5); draw(); return; }
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) { setH(0.01 * Math.sign(state.h)); draw(); return; }
+  const tick = () => {
+    setH(state.h * 0.84);
+    draw();
+    if (Math.abs(state.h) > 0.01) state.raf = requestAnimationFrame(tick);
+  };
+  state.raf = requestAnimationFrame(tick);
+});
+
+let drag = null;
+canvas.addEventListener("pointerdown", (e) => {
+  if (!last) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+  const ax = last.X(state.x), ay = last.Y(f(state.x));
+  const bx = last.X(state.x + state.h), by = last.Y(f(state.x + state.h));
+  const near = (x, y) => Math.hypot(px - x, py - y) < 16;
+  drag = near(ax, ay) ? "x" : "h";
+  if (near(bx, by)) drag = "h";
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag || !last) return;
+  cancelAnimationFrame(state.raf);
+  const rect = canvas.getBoundingClientRect();
+  const xd = last.xData(e.clientX - rect.left);
+  if (drag === "x") {
+    state.x = Math.max(0.6, Math.min(2.2, Math.round(xd * 100) / 100));
+    $("x").value = String(state.x);
+  } else {
+    setH(Math.max(-1.2, Math.min(2, xd - state.x)));
+  }
+  draw();
+});
+canvas.addEventListener("pointerup", () => { drag = null; });
+window.addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>
